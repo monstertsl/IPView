@@ -11,7 +11,7 @@
 
 [中文](./README.md) | [English](./README_EN.md)
 
-An enterprise-grade IP address monitoring and management system built with **FastAPI + Vue 3 + PostgreSQL + Redis + Celery**. It automatically collects ARP tables from core switches via SNMP to provide real-time visibility into IP usage across the network.
+An enterprise-grade IP address monitoring and management system built with **FastAPI + Vue 3 + PostgreSQL + Redis + Celery**. It automatically collects ARP tables from core switches via SNMP to provide real-time visibility into IP usage across the network, with instant IP / MAC / subnet search and MAC change history tracking — rogue devices and address spoofing are pinpointed the moment a MAC changes.
 
 Ultra-lightweight deployment: A lightweight server with just 2 GB of RAM and 2 GB of disk space can easily handle real-time monitoring for over 5,000 IPs. In a real-world test involving 7 switches and 5,000 IPs, the entire project occupied only ≈ 724 MB of storage (Image: 652.40 MB, Volumes: 68.87 MB, Container layers: 2.74 MB) and consumed ≈ 1.52 GB of memory (Docker daemon: 277 MB, IPView: 1.25 GB).
 
