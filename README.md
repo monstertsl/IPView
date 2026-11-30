@@ -343,9 +343,7 @@ HASH=$(docker exec -i ipview-backend-1 python -c \
 echo "$HASH"
 ```
 
-输出示例：`$2b$12$LJ3m4ys4Rz...`
-
-**第二步：更新数据库**（将 `$2b$12$...` 替换为上一步的输出）
+**第二步：更新数据库**
 
 ```bash
 docker exec -i ipview-postgres-1 psql -U postgres -d ipview -c \
