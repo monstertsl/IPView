@@ -338,8 +338,9 @@ docker exec -it ipview-postgres-1 psql -U postgres -d ipview -c \
 **第一步：生成密码哈希**（将 `newpassword` 替换为你要设置的密码）
 
 ```bash
-docker exec -it ipview-backend-1 python -c \
-  "from passlib.context import CryptContext; print(CryptContext(schemes=['bcrypt']).hash('newpassword'))"
+HASH=$(docker exec -i ipview-backend-1 python -c \
+  "from passlib.context import CryptContext; print(CryptContext(schemes=['bcrypt']).hash('newpassword'))" | tr -d '\r')
+echo "$HASH"
 ```
 
 输出示例：`$2b$12$LJ3m4ys4Rz...`
@@ -347,8 +348,8 @@ docker exec -it ipview-backend-1 python -c \
 **第二步：更新数据库**（将 `$2b$12$...` 替换为上一步的输出）
 
 ```bash
-docker exec -it ipview-postgres-1 psql -U postgres -d ipview -c \
-  "UPDATE users SET password_hash='\$2b\$12\$LJ3m4ys4Rz...' WHERE username='admin';"
+docker exec -i ipview-postgres-1 psql -U postgres -d ipview -c \
+  "UPDATE users SET password_hash='$HASH' WHERE username='admin';"
 ```
 
 ### 解锁被禁用的账号
@@ -365,12 +366,16 @@ docker exec -it ipview-postgres-1 psql -U postgres -d ipview -c \
 最常见的场景——忘记密码 + 账号被锁 + TOTP 丢失，一条命令全部搞定，密码重置为 `admin123`：
 
 ```bash
-docker exec -it ipview-backend-1 python -c "
-from passlib.context import CryptContext
-import subprocess, sys
-h = CryptContext(schemes=['bcrypt']).hash('admin123')
-sql = f\"UPDATE users SET password_hash='{h}', failed_login_attempts=0, is_active=true, totp_secret_encrypted=null, auth_mode='PASSWORD_ONLY' WHERE username='admin';\"
-subprocess.run(['psql', '-h', 'postgres', '-U', 'postgres', '-d', 'ipview', '-c', sql], env={**__import__('os').environ, 'PGPASSWORD': 'postgres'})
+HASH=$(docker exec -i ipview-backend-1 python -c \
+  "from passlib.context import CryptContext; print(CryptContext(schemes=['bcrypt']).hash('admin123'))" | tr -d '\r') \
+&& docker exec -i ipview-postgres-1 psql -U postgres -d ipview -c "
+UPDATE users
+   SET password_hash='$HASH',
+       failed_login_attempts=0,
+       is_active=true,
+       totp_secret_encrypted=null,
+       auth_mode='PASSWORD_ONLY'
+ WHERE username='admin';
 "
 ```
 
@@ -395,12 +400,12 @@ docker exec -it ipview-postgres-1 psql -U postgres -d ipview -c \
 当所有管理员账号都无法恢复时，可直接创建一个新的：
 
 ```bash
-docker exec -it ipview-backend-1 python -c "
-from passlib.context import CryptContext
-import subprocess, os
-h = CryptContext(schemes=['bcrypt']).hash('admin123')
-sql = f\"INSERT INTO users (id, username, password_hash, role, auth_mode, is_active, failed_login_attempts, created_at, updated_at) VALUES (gen_random_uuid(), 'newadmin', '{h}', 'admin', 'PASSWORD_ONLY', true, 0, now(), now()) ON CONFLICT (username) DO NOTHING;\"
-subprocess.run(['psql', '-h', 'postgres', '-U', 'postgres', '-d', 'ipview', '-c', sql], env={**os.environ, 'PGPASSWORD': 'postgres'})
+HASH=$(docker exec -i ipview-backend-1 python -c \
+  "from passlib.context import CryptContext; print(CryptContext(schemes=['bcrypt']).hash('admin123'))" | tr -d '\r') \
+&& docker exec -i ipview-postgres-1 psql -U postgres -d ipview -c "
+INSERT INTO users (id, username, password_hash, role, auth_mode, is_active, failed_login_attempts, created_at, updated_at)
+VALUES (gen_random_uuid(), 'newadmin', '$HASH', 'admin', 'PASSWORD_ONLY', true, 0, now(), now())
+ON CONFLICT (username) DO NOTHING;
 "
 ```
 
