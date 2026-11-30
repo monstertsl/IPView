@@ -338,17 +338,16 @@ docker exec -it ipview-postgres-1 psql -U postgres -d ipview -c \
 **Step 1: Generate a password hash** (replace `newpassword` with the password you want to set)
 
 ```bash
-docker exec -it ipview-backend-1 python -c \
-  "from passlib.context import CryptContext; print(CryptContext(schemes=['bcrypt']).hash('newpassword'))"
+HASH=$(docker exec -i ipview-backend-1 python -c \
+  "from passlib.context import CryptContext; print(CryptContext(schemes=['bcrypt']).hash('newpassword'))" | tr -d '\r')
+echo "$HASH"
 ```
 
-Example output: `$2b$12$LJ3m4ys4Rz...`
-
-**Step 2: Update the database** (replace `$2b$12$...` with the output from the previous step)
+**Step 2: Update the database** 
 
 ```bash
-docker exec -it ipview-postgres-1 psql -U postgres -d ipview -c \
-  "UPDATE users SET password_hash='\$2b\$12\$LJ3m4ys4Rz...' WHERE username='admin';"
+docker exec -i ipview-postgres-1 psql -U postgres -d ipview -c \
+  "UPDATE users SET password_hash='$HASH' WHERE username='admin';"
 ```
 
 ### Unlock a Disabled Account
@@ -365,12 +364,16 @@ docker exec -it ipview-postgres-1 psql -U postgres -d ipview -c \
 This is the most common recovery scenario—forgotten password, locked account, and lost TOTP. The following command fixes all of them at once and resets the password to `admin123`:
 
 ```bash
-docker exec -it ipview-backend-1 python -c "
-from passlib.context import CryptContext
-import subprocess, sys
-h = CryptContext(schemes=['bcrypt']).hash('admin123')
-sql = f\"UPDATE users SET password_hash='{h}', failed_login_attempts=0, is_active=true, totp_secret_encrypted=null, auth_mode='PASSWORD_ONLY' WHERE username='admin';\"
-subprocess.run(['psql', '-h', 'postgres', '-U', 'postgres', '-d', 'ipview', '-c', sql], env={**__import__('os').environ, 'PGPASSWORD': 'postgres'})
+HASH=$(docker exec -i ipview-backend-1 python -c \
+  "from passlib.context import CryptContext; print(CryptContext(schemes=['bcrypt']).hash('admin123'))" | tr -d '\r') \
+&& docker exec -i ipview-postgres-1 psql -U postgres -d ipview -c "
+UPDATE users
+   SET password_hash='$HASH',
+       failed_login_attempts=0,
+       is_active=true,
+       totp_secret_encrypted=null,
+       auth_mode='PASSWORD_ONLY'
+ WHERE username='admin';
 "
 ```
 
@@ -395,12 +398,12 @@ docker exec -it ipview-postgres-1 psql -U postgres -d ipview -c \
 If all administrator accounts can no longer be recovered, you can create a new one directly:
 
 ```bash
-docker exec -it ipview-backend-1 python -c "
-from passlib.context import CryptContext
-import subprocess, os
-h = CryptContext(schemes=['bcrypt']).hash('admin123')
-sql = f\"INSERT INTO users (id, username, password_hash, role, auth_mode, is_active, failed_login_attempts, created_at, updated_at) VALUES (gen_random_uuid(), 'newadmin', '{h}', 'admin', 'PASSWORD_ONLY', true, 0, now(), now()) ON CONFLICT (username) DO NOTHING;\"
-subprocess.run(['psql', '-h', 'postgres', '-U', 'postgres', '-d', 'ipview', '-c', sql], env={**os.environ, 'PGPASSWORD': 'postgres'})
+HASH=$(docker exec -i ipview-backend-1 python -c \
+  "from passlib.context import CryptContext; print(CryptContext(schemes=['bcrypt']).hash('admin123'))" | tr -d '\r') \
+&& docker exec -i ipview-postgres-1 psql -U postgres -d ipview -c "
+INSERT INTO users (id, username, password_hash, role, auth_mode, is_active, failed_login_attempts, created_at, updated_at)
+VALUES (gen_random_uuid(), 'newadmin', '$HASH', 'admin', 'PASSWORD_ONLY', true, 0, now(), now())
+ON CONFLICT (username) DO NOTHING;
 "
 ```
 
